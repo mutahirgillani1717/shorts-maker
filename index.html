@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shorts Maker</title>
+<style>
+  :root { --bg:#0b1020; --panel:#141b30; --line:#27314f; --main:#7c5cff; --accent:#22d3ae; --text:#e8ecf8; --dim:#94a0c0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI",sans-serif; }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); font-size:22px; font-weight:700; }
+  header span { color:var(--accent); }
+  main { max-width:1150px; margin:auto; padding:24px; display:grid; gap:20px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; }
+  h2 { margin:0 0 14px; font-size:17px; }
+  #drop { display:block; border:2px dashed var(--main); border-radius:12px; padding:34px; text-align:center; cursor:pointer; }
+  .opts { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:16px 0; }
+  label { font-size:13px; color:var(--dim); }
+  select,input[type=number],input[type=text],textarea { width:100%; margin-top:4px; padding:9px; border-radius:8px;
+    border:1px solid var(--line); background:var(--bg); color:var(--text); font:inherit; }
+  button,.btn { background:var(--main); color:#fff; border:0; border-radius:9px; padding:10px 16px; cursor:pointer;
+    text-decoration:none; font:inherit; display:inline-block; }
+  button.ghost { background:transparent; border:1px solid var(--line); }
+  button:disabled { opacity:.5; }
+  .bar { height:12px; background:var(--bg); border-radius:8px; overflow:hidden; margin:10px 0; }
+  .bar div { height:100%; width:0; background:linear-gradient(90deg,var(--main),var(--accent)); transition:width .5s; }
+  #clips { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:16px; margin-top:14px; }
+  .clip { background:var(--bg); border-radius:12px; padding:12px; border:1px solid var(--line); }
+  video { width:100%; aspect-ratio:9/16; border-radius:8px; background:#000; }
+  .score { color:var(--accent); font-weight:700; }
+  small { color:var(--dim); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .job { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+<header>🎬 Shorts<span>Maker</span></header>
+<main>
+  <section>
+    <h2>1. Add your video</h2>
+    <form id="form">
+      <label id="drop"><b id="fileName">Click or drop a video here</b><br><small>mp4, mov, mkv, webm</small>
+        <input type="file" name="video" id="file" accept="video/*" class="hide"></label>
+      <div class="opts">
+        <label>How many shorts<input type="number" name="count" value="3" min="1" max="10"></label>
+        <label>Shortest (seconds)<input type="number" name="min_len" value="20" min="5" max="120"></label>
+        <label>Longest (seconds)<input type="number" name="max_len" value="45" min="10" max="180"></label>
+        <label>Layout<select name="layout"><option value="blur">Blurred background</option><option value="crop">Fill screen (follow face)</option></select></label>
+        <label>Caption colour<select name="style"><option value="yellow">Yellow highlight</option><option value="green">Green highlight</option><option value="white">Plain white</option></select></label>
+        <label>Quality<select name="quality"><option value="720">720p (faster)</option><option value="1080">1080p (slower)</option></select></label>
+        <label>Listening accuracy<select name="model"><option value="base">Normal</option><option value="tiny">Fast</option><option value="small">Better (slower)</option></select></label>
+        <label>Video language<select name="language"><option value="">Detect</option><option value="en">English</option><option value="ur">Urdu</option><option value="hi">Hindi</option><option value="ar">Arabic</option></select></label>
+      </div>
+      <label>What moments do you want? (optional)<input type="text" name="focus" maxlength="200" placeholder="e.g. big reactions, money, surprising wins"></label><br>
+      <label><input type="checkbox" name="show_title" value="true" checked> Show title at the start</label>
+      <div class="row"><button id="go">Make shorts</button></div>
+    </form>
+  </section>
+
+  <section id="result" class="hide">
+    <h2 id="jobName"></h2>
+    <small id="step"></small>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="row"><a class="btn hide" id="zip">Download all</a>
+    <button class="ghost hide" id="again">Find new moments (uses the settings above)</button></div>
+    <div id="clips"></div>
+    <div id="send" class="hide">
+      <h2 style="margin-top:20px">Send ticked shorts to Drive</h2>
+      <div class="opts">
+        <label>Posts per day<input type="number" id="perDay" value="3" min="1" max="5"></label>
+        <label>Start date<input type="date" id="firstDay" style="width:100%;padding:9px"></label>
+        <label>Platforms<input type="text" id="platforms" value="TikTok, Instagram, Facebook, YouTube"></label>
+        <label>Campaign tags (from the brief)<input type="text" id="tags" placeholder="#mrbeastpartner #ad"></label>
+      </div>
+      <button id="sendBtn">Send to Drive</button> <small id="sendNote"></small>
+    </div>
+  </section>
+
+  <section><h2>Auto posting</h2><div id="posts"></div></section>
+
+  <section><h2>History</h2><div id="history"></div></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let current = null, timer = null, shown = "";
+
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  if (text !== undefined) e.textContent = text;
+  if (cls) e.className = cls;
+  return e;
+}
+
+async function api(url, options) {
+  const r = await fetch(url, options);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Please check your settings.");
+  return data;
+}
+
+// ---- upload ----
+const showName = () => $("fileName").textContent = $("file").files[0]?.name || "Click or drop a video here";
+$("file").onchange = showName;
+$("drop").ondragover = e => e.preventDefault();
+$("drop").ondrop = e => { e.preventDefault(); $("file").files = e.dataTransfer.files; showName(); };
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  if (!$("file").files.length) return alert("Choose a video first.");
+  const data = new FormData($("form"));
+  if (!data.has("show_title")) data.set("show_title", "false");
+  $("go").disabled = true; $("go").textContent = "Uploading...";
+  try { open_((await api("/api/jobs", { method: "POST", body: data })).id); }
+  catch (error) { alert(error.message); }
+  $("go").disabled = false; $("go").textContent = "Make shorts";
+};
+
+// ---- choose new moments without listening again ----
+$("again").onclick = async () => {
+  if (!confirm("Replace the shorts shown here? Download any you want to keep first.")) return;
+  const f = $("form").elements;
+  try {
+    await api(`/api/jobs/${current}/repick`, { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ count: +f.count.value, min_len: +f.min_len.value,
+                             max_len: +f.max_len.value, focus: f.focus.value }) });
+    open_(current);
+  } catch (error) { alert(error.message); }
+};
+
+// ---- send to Google Drive ----
+$("sendBtn").onclick = async () => {
+  const clips = [...document.querySelectorAll(".pick:checked")].map(b => +b.value);
+  if (!clips.length) return alert("Tick at least one short.");
+  try {
+    const done = await api(`/api/jobs/${current}/export`, { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ clips, per_day: +$("perDay").value, first_day: $("firstDay").value,
+                             platforms: $("platforms").value, tags: $("tags").value }) });
+    $("sendNote").textContent = `Saved to ${done.folder} (${done.added} added to the plan)`;
+  } catch (error) { alert(error.message); }
+};
+// refresh the history so videos from the inbox show up
+setInterval(loadHistory, 20000);
+
+// ---- progress and results ----
+function open_(id) { current = id; shown = ""; clearInterval(timer); timer = setInterval(refresh, 1500); refresh(); }
+
+async function refresh() {
+  if (!current) return;
+  const job = await api("/api/jobs/" + current).catch(() => null);
+  if (!job) return;
+  $("result").classList.remove("hide");
+  $("jobName").textContent = job.name;
+  $("step").textContent = job.status === "error" ? "Problem: " + job.step : `${job.step} (${job.progress}%)`;
+  $("fill").style.width = job.progress + "%";
+  const busy = job.status === "queued" || job.status === "working";
+  $("zip").classList.toggle("hide", busy || !job.clips.length);
+  $("again").classList.toggle("hide", busy);
+  $("send").classList.toggle("hide", job.status !== "done");
+  $("zip").href = `/api/jobs/${job.id}/zip`;
+  // redraw only when clips change, so videos and typing are not interrupted
+  const signature = job.id + job.clips.map(c => c.version).join();
+  if (signature !== shown) { shown = signature; drawClips(job); }
+  if (!busy) { clearInterval(timer); loadHistory(); }
+}
+
+function field(parent, label, value, type = "text") {
+  const wrap = el("label", label);
+  const input = type === "area" ? el("textarea") : el("input");
+  if (type === "area") input.rows = 5; else input.type = type;
+  if (type === "number") input.step = "0.1";
+  input.value = value;
+  wrap.appendChild(input); parent.appendChild(wrap);
+  return input;
+}
+
+function drawClips(job) {
+  $("clips").replaceChildren(...job.clips.map((c, i) => {
+    const card = el("div", undefined, "clip");
+    const tick = el("label", " Send this one");
+    const box = el("input"); box.type = "checkbox"; box.className = "pick"; box.value = i;
+    tick.prepend(box); card.appendChild(tick);
+    const video = el("video");
+    video.controls = true; video.preload = "none";
+    video.src = `/files/${job.id}/${c.name}.mp4?v=${c.version}`;
+    video.poster = `/files/${job.id}/${c.name}.jpg?v=${c.version}`;
+    card.append(video, el("h3", c.title), el("div", `Score ${c.score}/10`, "score"),
+                el("small", c.reason), el("p", c.hashtags));
+
+    const row = el("div", undefined, "row");
+    const download = el("a", "Download", "btn");
+    download.href = video.src; download.download = c.name + ".mp4";
+    const copy = el("button", "Copy title", "ghost");
+    copy.onclick = () => navigator.clipboard.writeText(c.title + "\n" + c.hashtags);
+    row.append(download, copy); card.appendChild(row);
+
+    const more = el("details"); more.appendChild(el("summary", "Edit this short"));
+    const title = field(more, "Title", c.title);
+    const start = field(more, "Start (seconds)", c.start.toFixed(1), "number");
+    const end = field(more, "End (seconds)", c.end.toFixed(1), "number");
+    const captions = field(more, "Captions (fix spelling)", c.text, "area");
+    const save = el("button", "Make again");
+    save.onclick = async () => {
+      try {
+        await api(`/api/jobs/${job.id}/clips/${i}`, { method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: title.value, start: +start.value, end: +end.value, captions: captions.value }) });
+        open_(job.id);
+      } catch (error) { alert(error.message); }
+    };
+    more.appendChild(save); card.appendChild(more);
+    return card;
+  }));
+}
+
+async function loadHistory() {
+  const jobs = await api("/api/jobs");
+  $("history").replaceChildren(...jobs.map(job => {
+    const row = el("div", undefined, "job");
+    const buttons = el("div", undefined, "row");
+    const view = el("button", "Open", "ghost"); view.onclick = () => open_(job.id);
+    const remove = el("button", "Delete", "ghost");
+    remove.onclick = async () => {
+      if (!confirm("Delete this video and its shorts?")) return;
+      try { await api("/api/jobs/" + job.id, { method: "DELETE" }); } catch (e) { return alert(e.message); }
+      if (current === job.id) { current = null; $("result").classList.add("hide"); }
+      loadHistory();
+    };
+    buttons.append(view, remove);
+    row.append(el("span", `${job.name} (${job.clips.length} shorts, ${job.status})`), buttons);
+    return row;
+  }));
+  if (!jobs.length) $("history").appendChild(el("small", "Nothing yet."));
+}
+async function loadPosts() {
+  const posts = await api("/api/posts");
+  $("posts").replaceChildren(...posts.map(p => {
+    const row = el("div", undefined, "job");
+    const when = p.when ? new Date(p.when).toLocaleString() : "";
+    row.append(el("span", `${p.platform}: ${p.title}`),
+               el("small", `${p.status} ${when} ${p.note || ""}`));
+    return row;
+  }));
+  if (!posts.length) $("posts").appendChild(el("small", "Drop a video in the inbox folder."));
+}
+loadPosts();
+setInterval(loadPosts, 20000);
+loadHistory();
+</script>
+</body>
+</html>

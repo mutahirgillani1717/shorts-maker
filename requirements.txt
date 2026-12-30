@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+python-multipart
+ollama
+faster-whisper
+av>=14,<18
+imageio-ffmpeg
+opencv-python>=4.9,<5
